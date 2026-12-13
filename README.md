@@ -154,8 +154,8 @@ locations.  The Cheats menu has Map All Of Britannia.  Games saved before
 +/- (A, the shoulder buttons, the mouse wheel or a tap) and pan with the
 arrows or by dragging.
 
-![World map with runes](doc/screenshots/dos-worldmap.png)
-![World map zoomed in, with English names](doc/screenshots/dos-worldmap-zoom.png)
+![Books of Britannia cloth map with runic labels](doc/screenshots/dos-worldmap.png)
+![Cloth map zoomed in with English labels](doc/screenshots/dos-worldmap-zoom.png)
 
 ### Dungeon Map
 
