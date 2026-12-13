@@ -44,6 +44,10 @@ endif
 
 include Makefile.common
 
+clothmap.o worldmap.o: clothmap.h
+worldmap.o screen_sdl3.o: gpu.h
+screen_sdl3.o: gpu_opengl.cpp
+
 # use GCC's automatic dependency generation
 .depends::
 	rm -f .depends

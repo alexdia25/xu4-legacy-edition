@@ -15,6 +15,7 @@
 #include <cstring>
 
 #include "worldmap.h"
+#include "clothmap.h"
 #include "context.h"
 #include "dungeon.h"
 #include "config.h"
@@ -230,6 +231,38 @@ static void halveImage(Image32* img)
 }
 
 /*
+ * Halve an image with standard 2x2 box averaging (preserving dark ink &
+ * coastlines for the cloth map).
+ */
+static void halveImageAverage(Image32* img)
+{
+    int w = (img->w > 1) ? img->w / 2 : 1;
+    int h = (img->h > 1) ? img->h / 2 : 1;
+    int sx = (img->w > 1) ? 4 : 0;
+    int sy = (img->h > 1) ? img->w * 4 : 0;
+    const uint8_t* src = (const uint8_t*) img->pixels;
+    uint8_t* dst = (uint8_t*) img->pixels;
+    int pitch = img->w * 4;
+
+    for (int y = 0; y < h; ++y) {
+        const uint8_t* s0 = src + (y * 2) * pitch;
+        for (int x = 0; x < w; ++x, s0 += sx * 2) {
+            const uint8_t* p0 = s0;
+            const uint8_t* p1 = s0 + sx;
+            const uint8_t* p2 = s0 + sy;
+            const uint8_t* p3 = s0 + sy + sx;
+            dst[0] = (p0[0] + p1[0] + p2[0] + p3[0] + 2) >> 2;
+            dst[1] = (p0[1] + p1[1] + p2[1] + p3[1] + 2) >> 2;
+            dst[2] = (p0[2] + p1[2] + p2[2] + p3[2] + 2) >> 2;
+            dst[3] = 255;
+            dst += 4;
+        }
+    }
+    img->w = w;
+    img->h = h;
+}
+
+/*
  * Make a texture with mipmaps from an image.  The mipmaps are made here
  * rather than by the GPU to use halveImage.  The image is shrunk to 1x1.
  */
@@ -244,6 +277,47 @@ static uint32_t makeMipTexture(Image32* img)
         gpu_textureLevel(tex, i, img);
     }
     return tex;
+}
+
+static uint32_t makeClothMipTexture(Image32* img)
+{
+    int levels = 1;
+    for (int dim = (img->w > img->h) ? img->w : img->h; dim > 1; dim /= 2)
+        ++levels;
+    uint32_t tex = gpu_makeTextureMip(img, levels, true);
+    for (int i = 1; i < levels; ++i) {
+        halveImageAverage(img);
+        gpu_textureLevel(tex, i, img);
+    }
+    return tex;
+}
+
+static uint8_t classifyClothTile(const Tile* tile)
+{
+    if (! tile)
+        return CT_SEA;
+    const char* name = tile->nameStr();
+    if (! name)
+        return CT_SECRET;
+    if (strcmp(name, "sea") == 0)          return CT_SEA;
+    if (strcmp(name, "water") == 0)        return CT_WATER;
+    if (strcmp(name, "shallows") == 0)     return CT_SHALLOWS;
+    if (strcmp(name, "swamp") == 0)        return CT_SWAMP;
+    if (strcmp(name, "grass") == 0)        return CT_GRASS;
+    if (strcmp(name, "brush") == 0)        return CT_BRUSH;
+    if (strcmp(name, "forest") == 0)       return CT_FOREST;
+    if (strcmp(name, "hills") == 0)        return CT_HILLS;
+    if (strcmp(name, "mountains") == 0)    return CT_MOUNTAINS;
+    if (strcmp(name, "bridge") == 0 ||
+        strcmp(name, "bridge_n") == 0 ||
+        strcmp(name, "bridge_s") == 0)     return CT_BRIDGE;
+    if (strcmp(name, "city") == 0)         return CT_CITY;
+    if (strcmp(name, "castle") == 0)       return CT_CASTLE;
+    if (strcmp(name, "town") == 0)         return CT_TOWN;
+    if (strcmp(name, "lcb_west") == 0 ||
+        strcmp(name, "lcb_entrance") == 0 ||
+        strcmp(name, "lcb_east") == 0)     return CT_LCB;
+    return CT_SECRET;
 }
 
 WorldMapView::WorldMapView()
@@ -297,6 +371,39 @@ bool WorldMapView::buildTextures()
     mapW = mapH = MAP_DIM;
     if (showHere)
         return buildHereTexture(ts);
+
+    if (wholeMap) {
+        uint8_t terrain[MAP_DIM * MAP_DIM];
+        for (int y = 0; y < MAP_DIM; ++y) {
+            for (int x = 0; x < MAP_DIM; ++x) {
+                const Tile* tile = ts->get(world->getTileFromData(Coords(x, y)));
+                terrain[y * MAP_DIM + x] = classifyClothTile(tile);
+            }
+        }
+        ClothMoongate gates[8];
+        int gateCount = 0;
+        for (int phase = 0; phase < 8; ++phase) {
+            const Coords* gate = xu4.config->moongateCoords(phase);
+            if (gate) {
+                gates[gateCount].phase = (uint8_t) phase;
+                gates[gateCount].x = (uint8_t) gate->x;
+                gates[gateCount].y = (uint8_t) gate->y;
+                ++gateCount;
+            }
+        }
+        int dim = 2048;
+        int maxDim = gpu_maxTextureSize();
+        while (maxDim > 0 && dim > maxDim && dim > MAP_DIM)
+            dim /= 2;
+        Image32 img;
+        if (! image32_allocPixels(&img, dim, dim))
+            return false;
+        clothMapRender(&img, terrain, gates, gateCount);
+        mapTex = makeClothMipTexture(&img);
+        image32_freePixels(&img);
+        partyX = partyY = -1;
+        return true;
+    }
 
     Image32 img;
     if (! image32_allocPixels(&img, MAP_DIM * tw, MAP_DIM * th))
@@ -595,11 +702,15 @@ void WorldMapView::layout()
     fitScale = (fw < fh) ? fw : fh;
 
     // Zoom in by doubling until the tiles are about as big as in the game
-    // view.
-    float maxScale = ss->aspectH / 11.0f;
-    zoomMax = 0;
-    while (fitScale * (2 << zoomMax) <= maxScale * 1.2f)
-        ++zoomMax;
+    // view, or treat the cloth map as a document with bounded magnification.
+    if (wholeMap) {
+        zoomMax = 2;
+    } else {
+        float maxScale = ss->aspectH / 11.0f;
+        zoomMax = 0;
+        while (fitScale * (2 << zoomMax) <= maxScale * 1.2f)
+            ++zoomMax;
+    }
 
     gpu_endRegion(work, REGION_FRAME, gpu_beginRegion(work, REGION_FRAME));
 }
@@ -643,14 +754,173 @@ void WorldMapView::markRect(int tx, int ty, float size, float* mrect) const
 }
 
 /*
+ * Emit a single line of text curved along a quadratic Bezier (p0, p1, p2) in
+ * screen space (Y up), rotating each character's quad to follow the tangent.
+ */
+static float* emitCurvedText(TxfDrawState* ds, float* attr, const char* text,
+                             float p0x, float p0y, float p1x, float p1y,
+                             float p2x, float p2y, float capH)
+{
+    int len = (int) strlen(text);
+    if (len <= 0)
+        return attr;
+    float totalW = txf_emWidth(ds->tf, (const uint8_t*) text, len) * ds->psize;
+    if (totalW <= 1.0f)
+        return attr;
+
+    // Approximate total arc length to keep glyph spacing uniform along the curve.
+    float arcLen = 0.0f;
+    float prevX = p0x, prevY = p0y;
+    for (int s = 1; s <= 16; ++s) {
+        float t = s / 16.0f;
+        float it = 1.0f - t;
+        float bx = it * it * p0x + 2.0f * it * t * p1x + t * t * p2x;
+        float by = it * it * p0y + 2.0f * it * t * p1y + t * t * p2y;
+        arcLen += hypotf(bx - prevX, by - prevY);
+        prevX = bx;
+        prevY = by;
+    }
+
+    float startFrac = 0.5f - 0.5f * (totalW / fmaxf(arcLen, totalW));
+    float spanFrac  = totalW / fmaxf(arcLen, totalW);
+    float curX = 0.0f;
+    for (int i = 0; i < len; ++i) {
+        uint8_t ch = (uint8_t) text[i];
+        float cw = txf_emWidth(ds->tf, &ch, 1) * ds->psize;
+        float t = startFrac + ((curX + cw * 0.5f) / totalW) * spanFrac;
+        curX += cw;
+        if (ch <= ' ')
+            continue;
+        float it = 1.0f - t;
+        float bx = it * it * p0x + 2.0f * it * t * p1x + t * t * p2x;
+        float by = it * it * p0y + 2.0f * it * t * p1y + t * t * p2y;
+        float tx = 2.0f * it * (p1x - p0x) + 2.0f * t * (p2x - p1x);
+        float ty = 2.0f * it * (p1y - p0y) + 2.0f * t * (p2y - p1y);
+        float ang = atan2f(ty, tx);
+        float ca = cosf(ang);
+        float sa = sinf(ang);
+
+        ds->x = ds->marginL = bx - cw * 0.5f;
+        ds->y = by - capH * 0.5f;
+        ds->prev = NULL;
+        float* start = attr;
+        attr = gui_emitText(ds, attr, (const char*) &ch, 1);
+        for (float* v = start; v < attr; v += ATTR_COUNT) {
+            float dx = v[0] - bx;
+            float dy = v[1] - by;
+            v[0] = bx + dx * ca - dy * sa;
+            v[1] = by + dx * sa + dy * ca;
+        }
+    }
+    return attr;
+}
+
+/*
  * Generate the place names & party marker for the current zoom & position.
- * The names keep the same size on screen at any zoom, so they cover less of
- * the map as it is zoomed in.
+ * In play, names keep one screen size so they cover less as you zoom in; on
+ * the cloth map document, ink labels scale with the cloth itself.
  */
 void WorldMapView::generateLabels()
 {
     TxfDrawState ds;
     float rect[4];
+    mapRect(rect);
+    ds.fontTable = screenState()->fontTable;
+
+    float* attr = gpu_beginRegion(work, REGION_LABELS);
+
+    if (wholeMap && ! showHere) {
+        struct ClothLabel {
+            const char* runes;
+            const char* english;
+            float x, y;
+            float sizeMul;
+            float staggerX; // Per-line horizontal shift in tiles (for The High Stepes).
+        };
+        static const ClothLabel clothLabels[] = {
+            { TH "E D" EE "P FOREST",        "The Deep Forest",        58.0f,  31.0f, 0.96f, 0.0f },
+            { "LOST RIVER",                  "Lost River",             18.5f,  73.0f, 0.94f, 0.0f },
+            { TH "E\nHIGH\nSTEPES",          "The\nHigh\nSteppes",    106.0f,  46.0f, 0.95f, 7.5f },
+            { "LOST\nHOPE\nBAY",             "Lost\nHope\nBay",       144.0f,  31.5f, 0.94f, 0.0f },
+            { "LOCK LAKE",                   "Lock Lake",             127.0f,  74.5f, 0.94f, 0.0f },
+            { "BLOODY\nPLAINS",              "Bloody\nPlains",        174.0f,  59.0f, 0.96f, 0.0f },
+            { "DAGGER\nISLE",                "Dagger\nIsle",          244.0f,  56.0f, 0.94f, 0.0f },
+            { "VERITY\nISLE",                "Verity\nIsle",          244.0f, 102.0f, 0.94f, 0.0f },
+            { "BRITANNIA\nBAY",              "Britannia\nBay",         95.0f, 121.5f, 0.94f, 0.0f },
+            { "SPIRITWOOD",                  "Spiritwood",             53.0f, 134.5f, 0.94f, 0.0f },
+            { "FENS\nOF " TH "E\nD" EA "D",  "Fens\nof the\nDead",    112.0f, 158.0f, 0.94f, 0.0f },
+            { "VALORIAN\nISLE",              "Valorian\nIsle",         57.0f, 219.0f, 0.94f, 0.0f },
+            { "CAPE OF HEROES",              "Cape of Heroes",        110.0f, 217.5f, 0.94f, 0.0f },
+            { TH "E ISLE\nOF D" EE "DS",     "The Isle\nof Deeds",    173.0f, 244.0f, 0.94f, 0.0f },
+            { TH "E LANDS\nOF\nBRITANNIA",   "The Lands\nof\nBritannia", 174.0f, 173.0f, 1.32f, 0.0f },
+            // Compass rose cardinal letters (North carries the finial cross).
+            { "W", "W", 156.0f, 213.0f, 0.96f, 0.0f },
+            { "E", "E", 192.0f, 213.0f, 0.96f, 0.0f },
+            { "S", "S", 174.0f, 230.5f, 0.96f, 0.0f },
+        };
+
+        float baseSize = LABEL_EM * scale;
+        int fontIdx = english ? FONT_LATIN : FONT_RUNES;
+        for (size_t n = 0; n < sizeof(clothLabels) / sizeof(clothLabels[0]); ++n) {
+            const ClothLabel& lab = clothLabels[n];
+            const char* text = english ? lab.english : lab.runes;
+            float sizeMul = lab.sizeMul;
+            if (! english && sizeMul > 1.2f)
+                sizeMul = 1.50f;
+            float psize = baseSize * sizeMul;
+            float lineH = psize * (english ? 0.84f : 0.80f);
+            float capH  = psize * (english ? 0.65f : 0.60f);
+            txf_begin(&ds, fontIdx, psize, 0.0f, 0.0f);
+            ds.colorIndex = COL_TX_BLACK;
+
+            float cx = rect[0] + (lab.x + 0.5f) * scale;
+            float cy = rect[1] + (mapH - lab.y - 0.5f) * scale;
+            int lines = 1;
+            for (const char* it = text; *it; ++it)
+                if (*it == '\n')
+                    ++lines;
+            float y = cy + lines * lineH * 0.5f - lineH + (lineH - capH) * 0.5f;
+            int lineIdx = 0;
+            while (*text) {
+                const char* end = strchr(text, '\n');
+                int len = end ? end - text : strlen(text);
+                float w = txf_emWidth(ds.tf, (const uint8_t*) text, len) * psize;
+                float x = cx - w * 0.5f + lineIdx * lab.staggerX * scale;
+                ds.x = ds.marginL = x;
+                ds.y = y;
+                ds.prev = NULL;
+                attr = gui_emitText(&ds, attr, text, len);
+                y -= lineH;
+                ++lineIdx;
+                text += len;
+                if (*text)
+                    ++text;
+            }
+        }
+
+        // Serpent's Spine curves along the SW-to-NE mountain ridge.
+        float spineSize = baseSize * 0.96f;
+        float spineCapH = spineSize * (english ? 0.65f : 0.60f);
+        txf_begin(&ds, fontIdx, spineSize, 0.0f, 0.0f);
+        ds.colorIndex = COL_TX_BLACK;
+        float p0x = rect[0] + (61.0f + 0.5f) * scale;
+        float p0y = rect[1] + (mapH - 96.0f - 0.5f) * scale;
+        float p1x = rect[0] + (73.0f + 0.5f) * scale;
+        float p1y = rect[1] + (mapH - 72.0f - 0.5f) * scale;
+        float p2x = rect[0] + (101.0f + 0.5f) * scale;
+        float p2y = rect[1] + (mapH - 64.0f - 0.5f) * scale;
+        attr = emitCurvedText(&ds, attr, english ? "Serpent's Spine" : "SERPENTS SPINE",
+                              p0x, p0y, p1x, p1y, p2x, p2y, spineCapH);
+
+        gpu_endRegion(work, REGION_LABELS, attr);
+        attr = gpu_beginRegion(work, REGION_MARKER);
+        gpu_endRegion(work, REGION_MARKER, attr);
+        labelScale = scale;
+        labelX = centerX;
+        labelY = centerY;
+        return;
+    }
+
     float psize = LABEL_EM * fitScale;
     float maxSize = screenState()->aspectH * 0.08f;
     if (psize > maxSize)
@@ -659,8 +929,6 @@ void WorldMapView::generateLabels()
     float capH  = psize * (english ? 0.65f : 0.6f);
     float shadow = psize * 0.05f + 1.0f;
 
-    mapRect(rect);
-    ds.fontTable = screenState()->fontTable;
     txf_begin(&ds, english ? FONT_LATIN : FONT_RUNES, psize, 0.0f, 0.0f);
 
     // Moongates Say Where: once zoomed in, a gate the party has gone
@@ -682,7 +950,6 @@ void WorldMapView::generateLabels()
         }
     }
 
-    float* attr = gpu_beginRegion(work, REGION_LABELS);
     size_t labelTotal = showHere ? 0 : LABEL_COUNT + gateCount;
     for (size_t n = 0; n < labelTotal; ++n) {
         const MapLabel* lab = (n < LABEL_COUNT) ? labels + n

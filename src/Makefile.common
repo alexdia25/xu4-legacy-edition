@@ -34,6 +34,7 @@ CXXSRCS=\
         camp.cpp \
         cheat.cpp \
         city.cpp \
+        clothmap.cpp \
         codex.cpp \
         combat.cpp \
         controller.cpp \
