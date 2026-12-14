@@ -2,6 +2,25 @@ XU4 Legacy Edition is a fork of [XU4](https://xu4.sourceforge.net/) that
 makes Ultima IV easier to play on modern systems, especially with the free
 [GOG](https://www.gog.com/en/game/ultima_iv_quest_of_the_avatar) release.
 
+## New in 1.3.4
+
+Fixes from [Geekotron](https://github.com/Geekotron)'s gamepad playthrough
+(thanks!):
+
+- Loading a save during play (Load a Save in the game menu, or Last save
+  after the party falls) made the game run far too fast, and input could
+  then crash it.  Both are fixed.
+- With Auto Combat on, the name of an altar room scrolled away before it
+  could be read.  Auto Combat now waits 2 seconds there first (choosing
+  Auto Combat from the action menu still starts it at once).
+- With the console menus (gamepad or touch), the letter grid for typed
+  answers is now drawn over the party panel, so long questions such as the
+  virtue questions at the end stay in view.
+- The Codex no longer shows a virtue question twice after a wrong answer,
+  and the party panel comes back after being ejected.
+- The payment dial for reagents and ale now starts at the asking price
+  instead of 0 (you can still dial a lower amount).
+
 ## New in 1.3.3
 
 C64 Remastered:
