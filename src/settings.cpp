@@ -565,6 +565,8 @@ bool Settings::read() {
             legacy.menuSounds = toInt(val);
         else if (VALUE("smoothSound="))
             legacy.smoothSound = toInt(val);
+        else if (VALUE("tileMap="))
+            legacy.tileMap = toInt(val);
         else if (VALUE("quickMix="))
             legacy.quickMix = toInt(val);
         else if (VALUE("shopColours="))
@@ -697,6 +699,7 @@ bool Settings::readCharacter(const std::string& path) {
     lo.mapView        = dev.mapView;
     lo.menuSounds     = dev.menuSounds;
     lo.smoothSound    = dev.smoothSound;
+    lo.tileMap        = dev.tileMap;
     memcpy(lo.padMap, dev.padMap, sizeof lo.padMap);
     legacy = lo;
     enhancementsOptions.smsInterface = mine.enhancementsOptions.smsInterface;
@@ -857,6 +860,7 @@ bool Settings::write() {
             "spellShortcuts=%d\n"
             "menuSounds=%d\n"
             "smoothSound=%d\n"
+            "tileMap=%d\n"
             "quickMix=%d\n"
             "shopColours=%d\n"
             "spellExtras=%d\n"
@@ -925,6 +929,7 @@ bool Settings::write() {
             legacy.spellShortcuts,
             legacy.menuSounds,
             legacy.smoothSound,
+            legacy.tileMap,
             legacy.quickMix,
             legacy.shopColours,
             legacy.spellExtras,

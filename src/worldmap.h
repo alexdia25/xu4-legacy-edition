@@ -29,6 +29,7 @@ public:
     virtual void conclude();
     virtual bool keyPressed(int key);
     virtual bool inputEvent(const InputEvent*);
+    virtual bool keepsPadX() const;
 
     int focusX, focusY;         // A place to show & mark, or -1.
     bool wholeMap;              // All of the map without the party & gates
@@ -41,6 +42,7 @@ public:
         WI_ZOOM_IN,
         WI_LANG,
         WI_PLACE,
+        WI_STYLE,
         WI_BACK,
         WI_COUNT
     };
@@ -56,6 +58,7 @@ private:
     const Location* here;       // The town or dungeon the party is in (Map
                                 // Opens Where You Are), or NULL.
     bool showHere;              // here is shown, not Britannia.
+    bool cloth;                 // The whole map is drawn as the cloth map.
     int mapW, mapH;             // Size of the map shown in tiles.
     int buttonDown;
     uint32_t frame;             // Frames drawn, for blinking.
@@ -77,6 +80,7 @@ private:
     bool explored(int x, int y) const;
     bool buildHereTexture(const Tileset* ts);
     void showPlace(bool local);
+    void switchStyle();
     bool buildTextures();
     void freeTextures();
     void layout();

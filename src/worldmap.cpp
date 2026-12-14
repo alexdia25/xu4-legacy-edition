@@ -332,6 +332,7 @@ WorldMapView::WorldMapView()
     buttonDown = WID_NONE;
     mouseX = mouseY = 0;
     english = false;
+    cloth = false;
     wholeMap = false;
     padHelp = false;
     zoomLevel = zoomMax = 0;
@@ -372,7 +373,9 @@ bool WorldMapView::buildTextures()
     if (showHere)
         return buildHereTexture(ts);
 
-    if (wholeMap) {
+    // The Books map is the cloth map unless Tiles is chosen.
+    cloth = wholeMap && ! xu4.settings->legacy.tileMap;
+    if (cloth) {
         uint8_t terrain[MAP_DIM * MAP_DIM];
         for (int y = 0; y < MAP_DIM; ++y) {
             for (int x = 0; x < MAP_DIM; ++x) {
@@ -558,6 +561,34 @@ void WorldMapView::showPlace(bool local)
     labelScale = 0.0f;
 }
 
+/*
+ * The Books map: switch between the cloth map & the module's tiles.  The
+ * choice is kept in the settings.
+ */
+void WorldMapView::switchStyle()
+{
+    if (! wholeMap || showHere)
+        return;
+    soundPlay(SOUND_UI_CLICK);
+    xu4.settings->legacy.tileMap = cloth;
+    xu4.settings->write();
+    freeTextures();
+    buildTextures();
+    layout();
+    zoomLevel = 0;
+    scale = targetScale();
+    targetX = targetY = MAP_DIM * 0.5f;
+    clampCenter(scale, targetX, targetY);
+    centerX = targetX;
+    centerY = targetY;
+    labelScale = 0.0f;
+}
+
+bool WorldMapView::keepsPadX() const
+{
+    return wholeMap && ! showHere;
+}
+
 void WorldMapView::freeTextures()
 {
     if (mapTex) {
@@ -660,18 +691,23 @@ void WorldMapView::layout()
     else if (here)
         help = padHelp ? "D-pad Pan  A,X Zoom  Y Runes  B Back" :
                          "Arrows +,- R Runes  W Here  Esc Back";
+    else if (wholeMap)
+        help = padHelp ? "D-pad  A Zoom  X Style  Y Runes  B Back" :
+                         "Arrows +,- R Runes  T Style  Esc Back";
     else
         help = padHelp ? "D-pad Pan  A,X Zoom  Y Runes/English  B Back" :
                          "Arrows Pan  +,- Zoom  R Runes/English  Esc Back";
     page.text(edge + 8, footY + 3, help, TextPage::GREY);
 
     // Buttons at the bottom right (page pixels to GUI areas).
-    static const char* label[5] = { "-", "+", NULL, NULL, "Back" };
-    int wid[5] = { WI_ZOOM_OUT, WI_ZOOM_IN, WI_LANG, WI_PLACE, WI_BACK };
+    static const char* label[6] = { "-", "+", NULL, NULL, NULL, "Back" };
+    int wid[6] = { WI_ZOOM_OUT, WI_ZOOM_IN, WI_LANG, WI_PLACE, WI_STYLE,
+                   WI_BACK };
     gbox[WI_LANG].x = gbox[WI_LANG].x2 = 0;
     gbox[WI_PLACE].x = gbox[WI_PLACE].x2 = 0;
+    gbox[WI_STYLE].x = gbox[WI_STYLE].x2 = 0;
     int x = W - edge - 6;
-    for (int i = 4; i >= 0; --i) {
+    for (int i = 5; i >= 0; --i) {
         const char* text = label[i];
         if (wid[i] == WI_LANG) {
             if (showHere)
@@ -681,6 +717,10 @@ void WorldMapView::layout()
             if (! here)
                 continue;
             text = showHere ? "World" : "Here";
+        } else if (wid[i] == WI_STYLE) {
+            if (! wholeMap || showHere)
+                continue;
+            text = cloth ? "Tiles" : "Cloth";
         }
         int w = (strlen(text) + 2) * cw;
         x -= w;
@@ -703,7 +743,7 @@ void WorldMapView::layout()
 
     // Zoom in by doubling until the tiles are about as big as in the game
     // view, or treat the cloth map as a document with bounded magnification.
-    if (wholeMap) {
+    if (cloth) {
         zoomMax = 2;
     } else {
         float maxScale = ss->aspectH / 11.0f;
@@ -829,7 +869,7 @@ void WorldMapView::generateLabels()
 
     float* attr = gpu_beginRegion(work, REGION_LABELS);
 
-    if (wholeMap && ! showHere) {
+    if (cloth && ! showHere) {
         struct ClothLabel {
             const char* runes;
             const char* english;
@@ -1265,6 +1305,11 @@ bool WorldMapView::keyPressed(int key)
             if (here)
                 showPlace(! showHere);
             return true;
+        case 't':
+        case 'c':
+        case U4_PAD_X:
+            switchStyle();
+            return true;
         case 'r':
         case 'e':
         case 'z':
@@ -1358,6 +1403,9 @@ bool WorldMapView::inputEvent(const InputEvent* ev)
                         break;
                     case WI_PLACE:
                         keyPressed('w');
+                        break;
+                    case WI_STYLE:
+                        keyPressed('t');
                         break;
                     case WI_BACK:
                         soundPlay(SOUND_UI_CLICK);

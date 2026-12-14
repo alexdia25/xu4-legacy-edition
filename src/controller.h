@@ -33,6 +33,8 @@ public:
     virtual void timerFired();
     virtual bool isCombatController() const { return false; }
     virtual bool handlesPadB() const { return false; }
+    // Gamepad X comes as U4_PAD_X, not as Enter.
+    virtual bool keepsPadX() const { return false; }
     // A gamepad button the controller uses before the Gamepad Buttons map.
     virtual bool padPreempt(int key) { return false; }
 

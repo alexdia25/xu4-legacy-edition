@@ -40,7 +40,8 @@ bool Controller::notifyKeyPressed(int key) {
     } else {
         if (key == U4_PAD_B)
             key = U4_ESC;
-        else if (key == U4_ACTIONS || key == U4_PAD_A || key == U4_PAD_X)
+        else if (key == U4_ACTIONS || key == U4_PAD_A ||
+                 (key == U4_PAD_X && ! keepsPadX()))
             key = U4_ENTER;     // Gamepad A & X confirm.
     }
     bool processed = EventHandler::globalKeyHandler(key);
