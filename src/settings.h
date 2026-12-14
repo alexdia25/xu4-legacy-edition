@@ -202,6 +202,7 @@ struct LegacyOptions {
     bool spellShortcuts;    // Menus offer last spell, Undead, Open.
     bool menuSounds;        // Menus tick as the cursor moves.
     bool smoothSound;       // Music dips under long effects; no restarts.
+    bool tileMap;           // The Books map uses the module's tiles, not cloth.
     uint8_t autoCombat;     // LegacyAutoCombat
     uint8_t dungeonMap;     // LegacyDungeonMap
     uint8_t readerSize;     // Document reader text size (0-2).
