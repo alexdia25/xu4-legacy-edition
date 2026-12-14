@@ -604,18 +604,16 @@ bool isAbyssOpened(const Portal *p) {
  * Handles naming of stones when used
  */
 void itemHandleStones(const char* color) {
-    bool found = false;
-
     for (int i = 0; i < 8; i++) {
         if (strcasecmp(color, getStoneName((Virtue)i)) == 0 &&
             isStoneInInventory(1<<i)) {
-            found = true;
+            // The next prompt can overwrite the shared input buffer.
+            // Never scan the remaining colors after dispatching this one.
             itemUse(color);
+            return;
         }
     }
 
-    if (!found) {
-        screenMessage("\nNone owned!\n");
-        stoneMask = 0; /* make sure stone mask is reset */
-    }
+    screenMessage("\nNone owned!\n");
+    stoneMask = 0; /* make sure stone mask is reset */
 }
