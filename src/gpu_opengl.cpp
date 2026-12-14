@@ -814,12 +814,13 @@ uint32_t gpu_makeTexture(const Image32* img)
  * Make a mipmapped texture from the base image.  The other levels (1 to
  * levels-1) must be set with gpu_textureLevel() before it is drawn.
  */
-uint32_t gpu_makeTextureMip(const Image32* img, int levels)
+uint32_t gpu_makeTextureMip(const Image32* img, int levels, bool linearMag)
 {
     GLuint tex;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                    linearMag ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                     GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

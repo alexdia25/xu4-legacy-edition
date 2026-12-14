@@ -459,7 +459,7 @@ void DocReader::openBook(int n, int chap)
     string text;
 
     if (n == BOOK_MAP) {
-        // The cloth map: all of Britannia, without the party & moongates.
+        // The cloth map shows seven moon phases and omits the party.
         worldMapShow(true);
         screenSetLayer(LAYER_TOP_MENU, renderReader, this);
         pressed = -1;
