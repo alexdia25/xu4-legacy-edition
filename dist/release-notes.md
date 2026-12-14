@@ -2,6 +2,16 @@ XU4 Legacy Edition is a fork of [XU4](https://xu4.sourceforge.net/) that
 makes Ultima IV easier to play on modern systems, especially with the free
 [GOG](https://www.gog.com/en/game/ultima_iv_quest_of_the_avatar) release.
 
+## New in 1.3.5
+
+- The Map tab of the Books of Britannia is now a painted cloth map of
+  Britannia, drawn from the world map in the style of the cloth map that
+  came with the game, with its moongates and place names (in runes or
+  English).  Thanks to [hibikir](https://github.com/hibikir) for it!
+- The Tiles button on that screen (T, or X on a gamepad) shows the whole
+  map in the tiles of the chosen graphics module instead, as before, and
+  Cloth switches back.  The choice is kept.
+
 ## New in 1.3.4
 
 Fixes from [Geekotron](https://github.com/Geekotron)'s gamepad playthrough
