@@ -203,6 +203,8 @@ public:
     // Set by the dial-limit script function for the next chooseNumber.
     static int  dialLimit;
     static int  dialPrice;
+    // Set by the dial-start script function for the next chooseNumber.
+    static int  dialStart;
     static const char* readLetters(int maxlen);
     static int  chooseList(TextView* view, int x, int y, int width,
                            int rows, const char* const* items, int count);

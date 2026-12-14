@@ -701,6 +701,7 @@ tavern: context [
                     tip_total: 0
                     vo 4
                     >> "^/Here's a mug of our best.^/That'll be 2gp.^/You pay? "
+                    dial-start price
                     either offer: input-number 2 [ale_buy] [adieu]
                 ]
             ]
@@ -981,6 +982,7 @@ reagents: context [
         price: mul price quant
         => "^/Very good, that will be $gp.  You pay: "
             shop-vars
+        dial-start price
         either paying: input-number 4 [
             pay paying 1 [
                 vo 4

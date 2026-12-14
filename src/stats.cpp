@@ -50,6 +50,7 @@ StatsArea::StatsArea() :
     flashMask  = 0;
     flashCycle = 0;
     avatarOnly = false;
+    covered = false;
     compareWeapon = NULL;
     compareArmor = NULL;
     spellShown = 0;
@@ -95,10 +96,28 @@ void StatsArea::update() {
     redrawMode |= REDRAW_ALL;
 }
 
+/*
+ * Clear the panel for something else to be drawn there (the letter grid).
+ * It is not redrawn until uncovered.
+ */
+void StatsArea::cover(bool on) {
+    covered = on;
+    if (on) {
+        mainArea.clear();
+    } else {
+        // Redrawn at once, as cutscenes do no screen updates.
+        update();
+        redraw();
+    }
+}
+
 /**
  * Called once per screen update to redraw the stats area if needed.
  */
 void StatsArea::redraw() {
+    if (covered)
+        return;
+
     // Force a redraw when player flash times out.
     if (flashCycle) {
         --flashCycle;

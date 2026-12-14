@@ -115,6 +115,7 @@ private:
 
     float* borderAttr;
     int borderAttrLen;
+    int listenerId;
 };
 
 /* map and screen functions */

@@ -543,6 +543,12 @@ bool IntroController::present() {
     if (legacyReloadPending) {
         legacyReloadPending = false;
         mode = INTRO_MENU;
+
+        // The titles are not shown, so undo the faster timer init() set for
+        // them or the game would run at that speed.
+        bSkipTitles = true;
+        xu4.eventHandler->setTimerInterval(1000 /
+                                    xu4.settings->gameCyclesPerSecond);
         startGame(true);
     }
     return true;

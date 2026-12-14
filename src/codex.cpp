@@ -120,6 +120,7 @@ void codexStart() {
     codexFree(&codex);
     gameSetViewMode(VIEW_NORMAL);
     c->stats->showAvatarOnly(false);
+    c->stats->update();
 }
 
 /**
@@ -311,7 +312,6 @@ ask_next:
         /* give them 3 tries to enter the correct virtue, then eject them! */
 
         codexImpureThoughts();
-        screenMessage("%s\n\n", codex->virtueQuestions[current].c_str());
         goto ask_next;
     }
 

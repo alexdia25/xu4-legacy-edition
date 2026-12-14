@@ -95,7 +95,8 @@ GameController::GameController() : TurnController(1),
     borderAttr(NULL),
     borderAttrLen(0)
 {
-    gs_listen(1<<SENDER_LOCATION | 1<<SENDER_PARTY, gameNotice, this);
+    listenerId = gs_listen(1<<SENDER_LOCATION | 1<<SENDER_PARTY,
+                           gameNotice, this);
 
     // Vendor scripts are shared by all cities.
     discourse_load(&vendorDisc, "vendors");
@@ -105,6 +106,9 @@ GameController::GameController() : TurnController(1),
 }
 
 GameController::~GameController() {
+    // The notify bus outlives the game when it is restarted.
+    gs_unplug(listenerId);
+
     discourse_free(&vendorDisc);
     discourse_free(&castleDisc);
 

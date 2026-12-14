@@ -23,6 +23,8 @@
 #include "weapon.h"
 #include "xu4.h"
 
+extern uint32_t getTicks();
+
 /**
  * Returns a CombatMap pointer to the map
  * passed, or a CombatMap pointer to the current map
@@ -190,6 +192,11 @@ static uint32_t autoPresses;    // EventHandler::pressCount at the start.
 static bool autoForced = false;
 static int autoIdleTurns;
 static int autoFoeState;
+// Auto Combat waits this long in an altar room, so that its name can be read
+// before the messages of the fight scroll it away.
+#define ALTAR_NAME_MSECS    2000
+static bool autoAltarWait = false;
+static uint32_t autoAltarTime;  // getTicks() when the name was shown.
 
 // The foes' hit points and count, which change when the fight progresses.
 static int foeProgressState(CombatMap* map) {
@@ -217,6 +224,7 @@ void CombatController::beginCombat() {
     autoForced = false;
     autoIdleTurns = 0;
     autoFoeState = -1;
+    autoAltarWait = false;
 
     if (c->horseSpeed == HORSE_GALLOP)
         c->horseSpeed = HORSE_GALLOP_INTERRUPT;
@@ -232,6 +240,8 @@ void CombatController::beginCombat() {
     /* if we entered an altar room, show the name */
     if (map->isAltarRoom()) {
         screenMessage("\nThe Altar Room of %s\n", getBaseVirtueName(map->getAltarRoom()));
+        autoAltarWait = true;
+        autoAltarTime = getTicks();
         c->location->context = static_cast<LocationContext>(c->location->context | CTX_ALTAR_ROOM);
     }
 
@@ -1791,6 +1801,12 @@ bool CombatController::autoCombatTurn() {
         return true;
     if (! isAutoTurn())
         return false;
+    if (autoAltarWait) {
+        // Asking for Auto Combat from the action menu starts it at once.
+        if (! autoForced && getTicks() - autoAltarTime < ALTAR_NAME_MSECS)
+            return true;
+        autoAltarWait = false;
+    }
     busy = true;
 
     if (xu4.settings->legacy.autoExtras) {

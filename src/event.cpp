@@ -20,6 +20,7 @@
 #include "gamepad.h"
 #include "screen.h"
 #include "sound.h"
+#include "stats.h"
 #include "textview.h"
 #include "u4.h"
 #include "xu4.h"
@@ -1199,8 +1200,10 @@ bool ListPickerController::inputEvent(const InputEvent* ev) {
  */
 class NumberPickerController : public WaitableController<int> {
 public:
-    NumberPickerController(int maxValue, int x, int y, int price = 0)
-        : maxValue(maxValue), x(x), y(y), num(0), price(price) {
+    NumberPickerController(int maxValue, int x, int y, int price = 0,
+                           int start = 0)
+        : maxValue(maxValue), x(x), y(y), num(start), price(price),
+          fresh(true) {
         value = 0;
     }
 
@@ -1225,6 +1228,7 @@ private:
     int x, y;
     int num;
     int price;
+    bool fresh;     // No key yet, so a digit replaces the starting number.
 };
 
 bool NumberPickerController::keyPressed(int key) {
@@ -1252,12 +1256,13 @@ bool NumberPickerController::keyPressed(int key) {
         break;
     default:
         if (key >= '0' && key <= '9') {
-            int n = num * 10 + key - '0';
+            int n = (fresh ? 0 : num * 10) + key - '0';
             num = (n <= maxValue) ? n : key - '0';
         } else
             return EventHandler::globalKeyHandler(key);
         break;
     }
+    fresh = false;
     draw();
     return true;
 }
@@ -1905,6 +1910,7 @@ int EventHandler::readInt(int maxlen)
         return chooseNumber(maxValue);
     }
     dialLimit = -1;
+    dialStart = 0;
 
     ReadStringController ctrl(maxlen, TEXT_AREA_X + c->col,
                                       TEXT_AREA_Y + c->line,
@@ -2268,6 +2274,7 @@ int EventHandler::chooseInline(TextView* view, const char* const* items,
  */
 int EventHandler::dialLimit = -1;
 int EventHandler::dialPrice = 0;
+int EventHandler::dialStart = 0;
 
 int EventHandler::chooseNumber(int maxValue)
 {
@@ -2281,9 +2288,11 @@ int EventHandler::chooseNumber(int maxValue)
         price = dialPrice;
     }
     dialLimit = -1;
+    int start = (dialStart < maxValue) ? dialStart : maxValue;
+    dialStart = 0;
 
     NumberPickerController ctrl(maxValue, TEXT_AREA_X + c->col,
-                                TEXT_AREA_Y + c->line, price);
+                                TEXT_AREA_Y + c->line, price, start);
     ctrl.draw();
     xu4.eventHandler->pushController(&ctrl);
     int n = ctrl.waitFor();
@@ -2298,8 +2307,10 @@ int EventHandler::chooseNumber(int maxValue)
 }
 
 /*
- * Read a word by picking letters from a grid drawn in the message area.
- * The word is shown on its own line.  Returns an empty string if cancelled.
+ * Read a word by picking letters from a grid drawn over the party panel, so
+ * that the question stays in view in the message area.  The word is shown
+ * at the cursor, or on the next line if there is no room for it there.
+ * Returns an empty string if cancelled.
  */
 const char* EventHandler::readLetters(int maxlen)
 {
@@ -2307,30 +2318,36 @@ const char* EventHandler::readLetters(int maxlen)
         maxlen = TEXT_AREA_W - 1;
 
     const int cols = 7;
-    const int rows = (26 + cols - 1) / cols + 1;
 
-    // Reserve a line for the word and the grid lines.
-    for (int i = 0; i <= rows; ++i)
+    // The last cell is for the cursor.
+    if (c->col + maxlen + 1 > TEXT_AREA_W)
         screenCrLf();
-    int line = c->line - rows;
-    LetterGridController ctrl(maxlen, cols, NULL, 0, line - 1, 0, line);
+    const int col = c->col;
+    const int line = c->line;
+
+    // The grid position is relative to the message area, which is below
+    // the party panel.
+    LetterGridController ctrl(maxlen, cols, NULL, col, line,
+                              STATS_AREA_X - TEXT_AREA_X,
+                              STATS_AREA_Y + 1 - TEXT_AREA_Y);
 
     bool cursor = screenState()->cursorVisible;
     screenHideCursor();
 
+    c->stats->cover(true);
     ctrl.draw();
     ctrl.drawText();
     xu4.eventHandler->pushController(&ctrl);
     int status = ctrl.waitFor();
+    c->stats->cover(false);
 
     char* buf = xu4.eventHandler->readStringBuf;
     strcpy(buf, (status < 0) ? "" : ctrl.text().c_str());
 
-    ctrl.clear();
-    screenTextAt(TEXT_AREA_X, TEXT_AREA_Y + line - 1, "%-*s",
-                 TEXT_AREA_W, buf);
-    c->line = line - 1;
-    c->col = strlen(buf);
+    screenTextAt(TEXT_AREA_X + col, TEXT_AREA_Y + line, "%-*s",
+                 TEXT_AREA_W - col, buf);
+    c->line = line;
+    c->col = col + strlen(buf);
     screenShowCursor(cursor);
     return buf;
 }

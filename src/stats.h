@@ -52,6 +52,7 @@ public:
     void nextItem();
     void update();
     void redraw();
+    void cover(bool on);
     void highlightPlayer(int player);
     void flashPlayers(int playerMask);
     void showAvatarOnly(bool enable) { avatarOnly = enable; }
@@ -91,6 +92,7 @@ private:
     uint16_t flashMask;
     uint16_t flashCycle;
     bool     avatarOnly;
+    bool     covered;       // Something else is drawn over the panel.
     const class Weapon* compareWeapon;
     const class Armor*  compareArmor;
     int spellShown;

@@ -494,6 +494,22 @@ CFUNC(cf_dialLimit)
 }
 
 /*-cf-
+    dial-start
+        n           int!  Starting number.
+    return: unset!
+
+    Set the number the next input-number dial starts at.  This has no effect
+    when numbers are typed.
+*/
+CFUNC(cf_dialStart)
+{
+    (void) ut;
+    EventHandler::dialStart = ur_int(a1);
+    ur_setId(res, UT_UNSET);
+    return UR_OK;
+}
+
+/*-cf-
     ware-label
         name        string!  Name of the item for sale.
         price       int!     Cost of one.
@@ -1172,6 +1188,7 @@ static const BoronCFunc pfFuncs[] = {
     cf_inputChoice,
     cf_inputNumber,
     cf_dialLimit,
+    cf_dialStart,
     cf_wareLabel,
     cf_inputText,
     cf_inputPlayer,
@@ -1204,6 +1221,7 @@ static const char pfFuncSpecs[] =
     "input-choice spec string!/block!\n"
     "input-number limit int!\n"
     "dial-limit max int! price int!\n"
+    "dial-start n int!\n"
     "ware-label name string! price int! item word!\n"
     "input-text limit int!/block!\n"
     "input-player\n"
