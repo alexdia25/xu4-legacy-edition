@@ -241,7 +241,8 @@ static const SmsRule smsRules[] = {
     { "Ragnar", "TRAV", "SKUL", { 0x8385, 0x0086 } },
     { "Seanna", "MAGI", "SLEE", { 0x8985, 0x8586 } },
     { "Jeremy James Scirlock", "SERV", "HYTH", { 0x8385 } },
-    { "Starlight", "MAGI", "MIX", { 0x8385, 0x8A86 } },
+    // Only the DOS Yes reply recommends trying Starlight's mix.
+    { "Starlight", "MAGI", "MIX", { 0x8385, 0x8986 } },
     { "Brigant", "IT", "A", { 0x8485 } },
     { "Boris", "ITEM", "A", { 0x8385 } },
     { "Ignap", "WARN", "DOOM", { 0x8385, 0x8586 } },
