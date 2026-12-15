@@ -712,6 +712,9 @@ void talkWordsLoad(FILE* fp) {
 
 //---------------------------------------------------------------------------
 
+static void talkYNResponse(TalkFunc func, TalkState* ts, SmsTalk* tk,
+                           bool menu);
+
 /*
  * Ask a last keyword the way the SMS does: with a list of answers, or a
  * typed word.
@@ -739,11 +742,19 @@ static void smsAskChoice(TalkFunc func, TalkState* ts, SmsTalk* tk)
 
     if (right) {
         const char* reply = func(ts, DS_KEYWORD, stub);
+        bool askQuestion = (ts->nextOp == OP_PAUSE_ASK);
         ts->nextOp = OP_NOP;
         talkHeard(tk, reply);
         talkAsked(tk, TK_KW2);
         screenMessage(reply);
         screenCrLf();
+        if (askQuestion) {
+            EventHandler::waitAnyKey();
+            const char* q = func(ts, DS_QUESTION, stub);
+            talkHeard(tk, q);
+            screenMessage("\n%s\n\nYou say: ", q);
+            talkYNResponse(func, ts, tk, true);
+        }
     } else
         screenMessage("That I cannot\nhelp thee with.\n");
 }
