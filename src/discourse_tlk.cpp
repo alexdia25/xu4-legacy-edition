@@ -266,7 +266,11 @@ static bool smsRuleUnlocked(const SmsRule* rule, int k, int askedMask)
             smsTrigger(*it >> 8, askedMask))
             return true;
     }
-    return false;
+    // The History of Britannia (IV) introduces Mantra in the manual.
+    // Kline also accepts Rune once the player has heard it from anyone.
+    return (askedMask & TK_JOB) && (askedMask & (TK_YES | TK_NO)) &&
+           strcmp(rule->name, "Kline") == 0 &&
+           (k == 0 || talkWordHeard("rune"));
 }
 
 // Note a topic asked and set the story flags it leads to.
