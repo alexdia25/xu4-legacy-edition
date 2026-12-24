@@ -8,6 +8,7 @@
 #include "context.h"
 #include "debug.h"
 #include "dungeon.h"
+#include "dungeonsight.h"
 #include "dungeonview.h"
 #include "error.h"
 #include "imageloader.h"
@@ -47,6 +48,11 @@ DungeonView::DungeonView(int x, int y, int columns, int rows) : TileView(x, y, r
 
 DungeonView::~DungeonView() {
     nes_dungeonClose(nesView);
+}
+
+static uint8_t dungeonSightToken(const Dungeon* dungeon, const Coords& co) {
+    return static_cast<uint8_t>(
+        dungeon->tokenForTile(dungeon->tileTypeAt(co, WITHOUT_OBJECTS)->id));
 }
 
 /*
@@ -137,8 +143,10 @@ void DungeonView::display(Context * c, TileView *view)
                 }
                 Image::enableBlend(0);
 
-                //This only checks that the tile at y==3 is opaque
-                if (y == 3 && !tiles.front().getTileType()->isOpaque())
+                // Do not draw distance-4 objects or fields over a wall, door,
+                // room doorway, secret door, or field at distance 3.
+                if (y == 3 && !tiles.front().getTileType()->isOpaque() &&
+                    !dungeonsight::blocksForwardSight(dungeonSightToken(dungeon, drawLoc)))
                 {
                     for (int y_obj = farthest_non_wall_tile_visibility; y_obj > y; y_obj--)
                     {
@@ -179,39 +187,30 @@ void DungeonView::display(Context * c, TileView *view)
     }
 }
 
-static bool blocksSight(const Dungeon* dungeon, const Coords& co) {
-    DungeonToken tok = dungeon->tokenAt(co);
-    return tok == DUNGEON_WALL || tok == DUNGEON_SECRET_DOOR ||
-           tok == DUNGEON_DOOR;
-}
-
 /*
  * Remember the cells the party can see from where it stands: the corridor
- * ahead up to the first wall or door and the cells beside it, as the 3-D
- * view shows them.  Nothing is seen without light.
+ * ahead up to the first wall, door, room doorway, secret door, or field
+ * and the wall/door surfaces lining open corridor steps, matching the 3-D
+ * view.  Nothing is seen without light.
  */
 void DungeonView::markSeen(const Dungeon* dungeon) {
-    vector<MapTile> tiles;
-    Coords co;
+    const Coords& pos = c->location->coords;
     int mapId = dungeon->id;
-    int level = c->location->coords.z;
+    int level = pos.z;
 
-    memset(seenNow, 0, sizeof(seenNow));
-    if (c->party->getTorchDuration() <= 0)
-        return;
+    auto sight = dungeonsight::computeSight(
+        pos.x, pos.y, Direction(c->saveGame->orientation),
+        c->party->getTorchDuration() > 0,
+        [&](int x, int y) {
+            return dungeonSightToken(dungeon, Coords(x, y, level));
+        });
 
-    for (int fwd = 0; fwd <= 4; ++fwd) {
-        for (int side = -1; side <= 1; ++side) {
-            if (side && fwd > 3)
-                continue;
-            dungeonGetTiles(co, tiles, fwd, side);
-            legacyDungeonSee(mapId, level, co.x, co.y);
-            if (co.x >= 0 && co.x < 8 && co.y >= 0 && co.y < 8)
-                seenNow[co.y] |= 1 << co.x;
+    memcpy(seenNow, sight.seenNow, sizeof(seenNow));
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            if (sight.hasMap(x, y))
+                legacyDungeonSee(mapId, level, x, y);
         }
-        dungeonGetTiles(co, tiles, fwd, 0);
-        if (fwd && blocksSight(dungeon, co))
-            break;
     }
 }
 
