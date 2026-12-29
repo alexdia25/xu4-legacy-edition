@@ -1596,18 +1596,15 @@ static Creature* snapMemory[8];
  * List the foes within reach of the current member's readied weapon, the
  * first in each of the four directions.  Returns how many were found.
  */
-static int snapCandidates(CombatController* cc, CombatMap* map,
-                          Creature** foes, Direction* dirs, int* dists) {
-    PartyMember* pm = cc->getCurrentPlayer();
-    if (! pm)
-        return 0;
-    const Weapon* weapon = pm->getWeapon();
+static int snapCandidatesFrom(CombatMap* map, const Coords& origin,
+                              const Weapon* weapon, Creature** foes,
+                              Direction* dirs, int* dists) {
     int range = weapon->range;
     int n = 0;
     for (int dir = DIR_WEST; dir <= DIR_SOUTH; ++dir) {
         vector<Coords> path =
             gameGetDirectionalActionPath(MASK_DIR(dir), MASK_DIR_ALL,
-                                pm->coords, 1, range,
+                                origin, 1, range,
                                 weapon->canAttackThroughObjects() ? NULL
                                                 : &Tile::canAttackOverTile,
                                 false);
@@ -1617,6 +1614,8 @@ static int snapCandidates(CombatController* cc, CombatMap* map,
                 continue;
             if (weapon->rangeAbsolute() && int(i + 1) != range)
                 break;
+            if (! foes)  // Only checking for a shot while planning a move.
+                return 1;
             foes[n]  = foe;
             dirs[n]  = (Direction) dir;
             dists[n] = i + 1;
@@ -1625,6 +1624,13 @@ static int snapCandidates(CombatController* cc, CombatMap* map,
         }
     }
     return n;
+}
+
+static int snapCandidates(CombatController* cc, CombatMap* map,
+                          Creature** foes, Direction* dirs, int* dists) {
+    PartyMember* pm = cc->getCurrentPlayer();
+    return pm ? snapCandidatesFrom(map, pm->coords, pm->getWeapon(),
+                                   foes, dirs, dists) : 0;
 }
 
 /*
@@ -1788,6 +1794,43 @@ bool CombatController::isAutoTurn(bool checkHalt) {
     return true;
 }
 
+// Breadth-first search for the shortest walk to a firing position.
+// Remember only the first step, since the board can change every turn.
+static Direction stepToShot(CombatMap* map, PartyMember* pm,
+                            const Direction* order, bool avoidAllies) {
+    const int size = 11;
+    Coords origin = pm->coords;
+    if (map->width > size || map->height > size || MAP_IS_OOB(map, origin))
+        return DIR_NONE;
+
+    Direction first[size][size] = {};
+    Coords queue[size * size];
+    int tail = 0;
+    queue[tail++] = origin;
+    first[origin.y][origin.x] = DIR_ADVANCE;  // Already visited.
+    for (int head = 0; head < tail; ++head) {
+        Coords cur = queue[head];
+        for (int i = 0; i < 4; ++i) {
+            Coords pos = cur;
+            map_move(pos, order[i], map);
+            if (MAP_IS_OOB(map, pos) || first[pos.y][pos.x] != DIR_NONE)
+                continue;
+            if (! map->tileTypeAt(pos, WITH_OBJECTS)->isWalkable())
+                continue;
+            // Allies may move later, but the first step must be free now.
+            if (map->objectAt(pos) &&
+                (avoidAllies || head == 0 || ! map->partyMemberAt(pos)))
+                continue;
+            Direction step = head ? first[cur.y][cur.x] : order[i];
+            if (snapCandidatesFrom(map, pos, pm->getWeapon(), NULL, NULL, NULL))
+                return step;
+            first[pos.y][pos.x] = step;
+            queue[tail++] = pos;
+        }
+    }
+    return DIR_NONE;
+}
+
 /*
  * Take the turn of an auto combat member: strike a foe within reach of
  * the readied weapon in one of the four directions, or else step toward
@@ -1871,18 +1914,33 @@ bool CombatController::autoCombatTurn() {
         order[2] = dirReverse(order[1]);
         order[3] = dirReverse(order[0]);
 
-        for (int i = 0; i < 4; ++i) {
-            if (i >= 2 && (dx == 0 || dy == 0))
-                break;      // Don't back away along the line to the foe.
+        Direction step = DIR_NONE;
+        const Weapon* weapon = pm->getWeapon();
+        if (weapon->range > 2 && ! weapon->loseWhenRanged()) {
+            // On equal walks, keep our distance unless chasing a fleeing foe.
+            Direction lateral[4] = { order[1], order[2], order[0], order[3] };
+            const Direction* search = near->getState() == MSTAT_FLEEING
+                                    ? order : lateral;
+            step = stepToShot(map, pm, search, true);
+            if (step == DIR_NONE)
+                step = stepToShot(map, pm, search, false);
+        }
+
+        // Try the firing route first, then the usual approach directions.
+        int count = (dx == 0 || dy == 0) ? 2 : 4;
+        for (int i = step == DIR_NONE ? 0 : -1; i < count; ++i) {
+            Direction dir = i < 0 ? step : order[i];
+            if (i >= 0 && dir == step)
+                continue;
             Coords pos = pm->coords;
-            map_move(pos, order[i], map);
+            map_move(pos, dir, map);
             if (pos.x < 0 || pos.y < 0 || pos.x >= int(map->width) ||
                 pos.y >= int(map->height) || pos == pm->coords)
                 continue;
             if (! map->tileTypeAt(pos, WITH_OBJECTS)->isWalkable() ||
                 map->objectAt(pos))
                 continue;
-            MoveResult res = c->location->move(order[i], true);
+            MoveResult res = c->location->move(dir, true);
             if (res & MOVE_SUCCEEDED)
                 goto done;
         }
