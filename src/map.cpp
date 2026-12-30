@@ -368,7 +368,8 @@ void Map::queryVisible(const Coords& center, int radius,
         //printf("KR obj %d %d %d,%d\n",
         //        obj->tile.id, obj->tile.frame, cp->x, cp->y);
         if (obj->animId != ANIM_UNUSED) {
-            obj->tile.frame = anim_valueI(animator, obj->animId);
+            obj->tile.frame = tileset->get(obj->tile.id)->animationFrame(
+                anim_valueI(animator, obj->animId));
         }
         vid = rd[obj->tile.id].vid + obj->tile.frame;
         func(cp, vid, user);

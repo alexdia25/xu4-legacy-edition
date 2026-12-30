@@ -566,8 +566,8 @@ void Location::getTilesAt(std::vector<MapTile>& tiles,
         if (m && m->isAsleep())
             visibleTile.freezeAnimation = true;
         else if (obj->animId != ANIM_UNUSED)
-            visibleTile.frame = anim_valueI(&xu4.eventHandler->flourishAnim,
-                                            obj->animId);
+            visibleTile.frame = visibleTile.getTileType()->animationFrame(
+                anim_valueI(&xu4.eventHandler->flourishAnim, obj->animId));
         tiles.push_back(visibleTile);
     }
 

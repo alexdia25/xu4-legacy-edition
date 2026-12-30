@@ -107,6 +107,8 @@ public:
     int getWidth() const                {return w;}
     int getHeight() const               {return h;}
     int getFrames() const               {return frames;}
+    // Existing animation cycles can outlive a switch to a shorter strip.
+    int animationFrame(int index) const {return frames > 0 ? index % frames : 0;}
     TileAnim *getAnim() const           {return anim;}
     const Image *getImage() const       {return image;}
 
