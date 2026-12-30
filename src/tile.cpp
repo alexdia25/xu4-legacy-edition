@@ -116,18 +116,9 @@ void Tile::loadImage() {
             return;
         }
 
-        /* FIXME: This is a hack to address the fact that there are 4
-           frames for the guard in VGA mode, but only 2 in EGA.  VGA mode
-           uses a separate guard image.  In the future, frames should not
-           be stored in the tile, but come from image animation data. */
-        if (! subimage)
-            frames = info->tiles;
-#if 0
-        const char* nstr = xu4.config->symbolName(name);
-        if (strcmp(nstr, "guard") == 0)
-            printf("tile %c frames: %d %s\n",
-                   subimage ? 'S' : 'I', frames, nstr);
-#endif
+        // A live graphics swap reuses the Tile. Always take the frame
+        // count from the new strip, even when leaving a standalone image.
+        frames = subimage ? subimage->celCount : info->tiles;
 
         if (info) {
             w = subimage ? subimage->width : info->width;
